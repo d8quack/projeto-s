@@ -1,116 +1,179 @@
-init -1 python:
-    class NPCData(object):
-        def __init__(
-            self,
-            id_npc,
-            nome,
-            titulo="",
-            afinidade_inicial=0,
-            rank_max=5,
-            periodos_disponiveis=None,
-            local_padrao="praca_central"
-        ):
-            self.id = id_npc
-            self.nome = nome
-            self.titulo = titulo
-            self.afinidade = afinidade_inicial
-            self.rank = 0
-            self.rank_max = rank_max
-            self.desbloqueado = True
-            self.periodos_disponiveis = periodos_disponiveis or ["Manhã", "Tarde", "Noite"]
-            self.local_padrao = local_padrao
-            self.eventos_vistos = set()
-            self.variaveis = {}
+# game/core/characters.py
 
-            # Pontos necessários para subir cada rank (Rank 1 ao 5)
-            self.limiares_rank = [20, 50, 90, 140, 200]
-
-        def adicionar_afinidade(self, pontos):
-            self.afinidade = max(0, self.afinidade + pontos)
-
-        def pode_subir_rank(self):
-            if self.rank >= self.rank_max:
-                return False
-            proximo_limiar = self.limiares_rank[self.rank]
-            return self.afinidade >= proximo_limiar
-
-        def subir_rank(self):
-            if self.pode_subir_rank():
-                self.rank += 1
-                return True
-            return False
-
-        def esta_disponivel(self, periodo_atual):
-            return self.desbloqueado and (periodo_atual in self.periodos_disponiveis)
-
-        def registrar_evento(self, id_evento):
-            self.eventos_vistos.add(id_evento)
-
-        def ja_viu_evento(self, id_evento):
-            return id_evento in self.eventos_vistos
+COMBAT_ROWS = ("FRONT", "MIDDLE", "BACK")
+MOODS = ("HAPPY", "NEUTRAL", "ANNOYED", "ANGRY")
+CHARACTER_CATEGORIES = ("PLAYER", "ALLY", "ROMANCE", "FRIENDLY")
 
 
-    class CharacterRegistry(object):
-        def __init__(self):
-            self.npcs = {}
-            self._inicializar_npcs_base()
+# ==========================================
+# MODULAR PROFILES (COMPOSITION)
+# ==========================================
 
-        def _inicializar_npcs_base(self):
-            # Cadastre os personagens neutros aqui; detalhes narrativos ficam nos eventos
-            self.registrar(NPCData(
-                id_npc="npc_01",
-                nome="Personagem A",
-                titulo="Aliada Inicial",
-                periodos_disponiveis=["Manhã", "Tarde"],
-                local_padrao="distrito_comercial"
-            ))
-            self.registrar(NPCData(
-                id_npc="npc_02",
-                nome="Personagem B",
-                titulo="Informante",
-                periodos_disponiveis=["Noite", "Madrugada"],
-                local_padrao="beco_noturno"
-            ))
+class CombatProfile(object):
+    """Combat stats, progression, positioning, equipment, and affinities."""
 
-        def registrar(self, npc):
-            self.npcs[npc.id] = npc
+    def __init__(self, level=1):
+        self.level = level
+        self.xp = 0
+        self.xp_to_next_level = 100
+        self.stat_points = 0
 
-        def get(self, id_npc):
-            return self.npcs.get(id_npc)
+        self.max_hp = 100
+        self.hp = self.max_hp
+        self.max_sp = 50
+        self.sp = self.max_sp
 
-        def listar_disponiveis_no_local(self, local_id, periodo_atual):
-            return [
-                npc for npc in self.npcs.values()
-                if npc.local_padrao == local_id and npc.esta_disponivel(periodo_atual)
-            ]
+        self.stats = {
+            "ATK": 10,  # Physical Attack
+            "MAG": 10,  # Elemental Attack / Healing
+            "DEF": 10,  # Physical Defense
+            "RES": 10,  # Elemental Resistance
+            "AGI": 10,  # Agility / Turn Order / Flee
+            "ACC": 10,  # Accuracy
+            "LCK": 10,  # Luck / Crit / Drop Rate
+        }
+
+        self.row = "MIDDLE"  # FRONT, MIDDLE, BACK
+        self.equipment = {
+            "weapon": None,
+            "armor": None,
+            "accessory": None,
+        }
+        self.skills = []
+        self.affinities = {}  # e.g., {"fire": "weak", "ice": "resist"}
+
+    def gain_xp(self, amount):
+        self.xp += amount
+        levels_gained = 0
+        while self.xp >= self.xp_to_next_level:
+            self.xp -= self.xp_to_next_level
+            self.level += 1
+            self.stat_points += 1
+            self.xp_to_next_level = int(self.xp_to_next_level * 1.25)
+            levels_gained += 1
+        return levels_gained
+
+    def allocate_stat_point(self, stat):
+        if self.stat_points > 0 and stat in self.stats:
+            self.stats[stat] += 1
+            self.stat_points -= 1
+            return True
+        return False
 
 
-# Instância padrão serializável pelo Ren'Py
-default npcs = CharacterRegistry()
+class SocialProfile(object):
+    """Social Link progression, mood, gift preferences, and dungeon awareness."""
+
+    def __init__(self, knows_dungeons=False):
+        self.knows_dungeons = knows_dungeons
+        self.rank = 0              # 0 to 50+
+        self.affinity = 0
+        self.mood = "NEUTRAL"      # HAPPY, NEUTRAL, ANNOYED, ANGRY
+
+        self.gift_preferences = {
+            "love": [],
+            "like": [],
+            "neutral": [],
+            "dislike": [],
+            "hate": [],
+        }
+
+    def can_rank_up(self):
+        """Rank-up events are locked while the NPC is ANGRY."""
+        return self.mood != "ANGRY"
+
+    def evaluate_gift(self, item_id):
+        for tier, items in self.gift_preferences.items():
+            if item_id in items:
+                return tier
+        return "neutral"
 
 
-# Label ponte: o sistema chama esta label neutra e redireciona para eventsPrivate
-label interagir_npc(id_npc):
-    python:
-        npc_atual = npcs.get(id_npc)
+class AdultProfile(object):
+    """Isolated +18 / Trainer bipolar meters and outfit customization."""
 
-    if npc_atual is None:
-        "Personagem não encontrado."
-        return
+    def __init__(self):
+        # Bipolar meters: -100 to 100
+        self.meters = {
+            "corruption": 0,
+            "submission": 0,      # > 0: NPC submissive | < 0: Player submissive
+            "desire": 0,
+            "trust": 0,
+            "relationship": 0,
+            "exhibitionism": 0,   # Governs outfit acceptance & public interactions
+        }
+        self.current_outfit = "default"
+        self.unlocked_outfits = ["default"]
 
-    if npc_atual.pode_subir_rank():
-        $ proximo_rank = npc_atual.rank + 1
-        $ label_evento = "evento_{}_rank_{}".format(id_npc, proximo_rank)
+    def modify_meter(self, meter, amount):
+        if meter in self.meters:
+            new_val = self.meters[meter] + amount
+            self.meters[meter] = max(-100, min(100, new_val))
 
-        if renpy.has_label(label_evento):
-            call expression label_evento from _call_evento_rank
-            $ npc_atual.subir_rank()
-            $ npc_atual.registrar_evento(label_evento)
-            $ game_state.avancar_periodo(1)
-            return
+    def equip_outfit(self, outfit_id, min_exhibitionism=0):
+        if outfit_id in self.unlocked_outfits and self.meters["exhibitionism"] >= min_exhibitionism:
+            self.current_outfit = outfit_id
+            return True
+        return False
 
-    # Interação comum caso ainda não tenha afinidade suficiente para subir de rank
-    "[npc_atual.nome]" "Conversa rápida concluída. (+10 Afinidade)"
-    $ npc_atual.adicionar_afinidade(10)
-    $ game_state.avancar_periodo(1)
-    return
+
+# ==========================================
+# THE 4 CHARACTER CATEGORIES
+# ==========================================
+
+class BaseCharacter(object):
+    def __init__(self, char_id, name, category):
+        self.char_id = char_id
+        self.name = name
+        self.category = category
+        self.combat = None
+        self.social = None
+        self.adult = None
+
+    @property
+    def can_fight(self):
+        return self.combat is not None
+
+    @property
+    def is_social(self):
+        return self.social is not None
+
+    @property
+    def is_romanceable(self):
+        return self.adult is not None
+
+
+class PlayerCharacter(BaseCharacter):
+    """Category 1: The Protagonist (Combat only; Social Stats live in GameState)."""
+
+    def __init__(self, char_id="protagonist", name="Protagonist", level=1):
+        super(PlayerCharacter, self).__init__(char_id, name, "PLAYER")
+        self.combat = CombatProfile(level=level)
+
+
+class AllyNPC(BaseCharacter):
+    """Category 2: Recruitable Party Member (Combat + Social + Adult)."""
+
+    def __init__(self, char_id, name, level=1, romanceable=True):
+        super(AllyNPC, self).__init__(char_id, name, "ALLY")
+        self.recruited = False  # Becomes True once unlocked for party selection
+        self.combat = CombatProfile(level=level)
+        self.social = SocialProfile(knows_dungeons=True)
+        self.adult = AdultProfile() if romanceable else None
+
+
+class RomanceNPC(BaseCharacter):
+    """Category 3: Non-combat Romanceable NPC (Social + Adult)."""
+
+    def __init__(self, char_id, name, knows_dungeons=False):
+        super(RomanceNPC, self).__init__(char_id, name, "ROMANCE")
+        self.social = SocialProfile(knows_dungeons=knows_dungeons)
+        self.adult = AdultProfile()
+
+
+class FriendlyNPC(BaseCharacter):
+    """Category 4: Platonic / Support NPC (Social only)."""
+
+    def __init__(self, char_id, name, knows_dungeons=False):
+        super(FriendlyNPC, self).__init__(char_id, name, "FRIENDLY")
+        self.social = SocialProfile(knows_dungeons=knows_dungeons)

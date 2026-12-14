@@ -95,3 +95,11 @@
 - **Sistema de Notificações e Feedback Visual (Subida de Rank, Ganho de Atributo):** Pop-ups não intrusivos no canto da tela indicando ganhos de pontos sociais, alterações nos medidores de estado e humor, itens obtidos, mudança de nível de barulho e alertas de desbloqueio de eventos.
 - **Cheat Menu / Painel de Modificação (Opcional):** Interface ativável pelo jogador (via atalho ou opção nas configurações) que permite editar livremente variáveis da sessão atual: adicionar dinheiro, restaurar HP/SP/Energia, alterar dia/período, modificar atributos sociais e de combate, ajustar afinidade, humor e os 6 medidores de estado de qualquer NPC, além de desbloquear todas as cenas da galeria para testes ou livre exploração.
 - **Sistema de Save/Load e Persistência Global (Galeria / New Game+):** Gerenciamento de slots de salvamento manuais e auto-save (ao virar o dia ou entrar em checkpoints de dungeon), além de dados persistentes (`persistent` do Ren'Py) para manter a Galeria de Cenas desbloqueada entre diferentes saves.
+
+
+## **Categorias de Personagens (Arquitetura de Dados):** 
+ - Todos os personagens do jogo pertencem a uma de 4 categorias distintas, definindo quais módulos de atributos e interfaces ficam ativos para cada um:
+  1. **Protagonista (Player):** Possui ficha completa de combate (HP/SP, 7 atributos, equipamentos e habilidades) e gerencia os atributos globais da sessão (5 Atributos Sociais, Energia, Dinheiro e Inventário).
+  2. **Aliados Recrutáveis (Combat + Romance):** Personagens que integram a party nas dungeons e conhecem o segredo desse mundo. Possuem todos os módulos ativos: Combate, Social Link (desbloqueando manobras combinadas) e os 6 Medidores +18/Trainer com sistema de trajes.
+  3. **NPCs Amáveis / Romanceáveis (Social + Romance):** Personagens fora do núcleo de combate que não podem ser recrutados para a party. Possuem Social Link (Rank, Humor, Presentes, Bônus Passivos) e os 6 Medidores +18/Trainer com customização de trajes, mas não possuem atributos de combate.
+  4. **NPCs Amigáveis / Platônicos (Apenas Social):** Personagens secundários de apoio (lojistas, colegas, professores, informantes). Possuem apenas o módulo de Social Link (Rank, Afinidade, Humor, Presentes e Bônus Passivos), sem atributos de combate e sem os 6 Medidores +18/Trainer.
