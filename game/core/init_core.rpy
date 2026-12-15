@@ -4,6 +4,8 @@ init python:
 
 default game_state = GameState()
 
+define SFW_MODE = not renpy.loadable("private/init_private.rpy")
+
 default characters = {
     "protagonist": PlayerCharacter("protagonist", "Protagonist", level=1),
     "ally_test": AllyNPC("ally_test", "Combat Ally", level=1),
