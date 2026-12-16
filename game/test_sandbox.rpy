@@ -277,24 +277,24 @@ label test_sandbox_loop:
 
         # 1. NPCs present in this location right now
         for npc in npcs_here:
-            room_choices.append(("[NPC] Talk to {} ({})".format(npc.name, npc.social.mood), ("npc", npc.char_id)))
+            room_choices.append(("[[NPC] Talk to {} ({})".format(npc.name, npc.social.mood), ("npc", npc.char_id)))
 
         # 2. Daily activities available in this location
         for act in local_activities:
-            tag = "" if act["allowed"] else " [Locked: {}]".format(act["reason"])
-            room_choices.append(("[Activity] {}{}".format(act["data"]["name"], tag), ("activity", act["id"])))
+            tag = "" if act["allowed"] else " [[Locked: {}]".format(act["reason"])
+            room_choices.append(("[[Activity] {}{}".format(act["data"]["name"], tag), ("activity", act["id"])))
 
         # 3. Special location hooks
         if loc_info.get("can_sleep"):
-            room_choices.append(("[Rest] Sleep Until Morning (Next Day)", ("sleep", None)))
+            room_choices.append(("[[Rest] Sleep Until Morning (Next Day)", ("sleep", None)))
 
         if loc_info.get("is_dungeon_entrance"):
-            room_choices.append(("[Dungeon] Enter Rift Gate", ("dungeon", None)))
+            room_choices.append(("[[Dungeon] Enter Rift Gate", ("dungeon", None)))
 
         # 4. Direct Sandbox Test Shortcuts
-        room_choices.append(("[Test] Quick Battle: 2x Fire Slimes (Test Weakness & Party Attack)", ("test_combat_2", None)))
-        room_choices.append(("[Test] Run Sample University Exam Now", ("test_exam", None)))
-        room_choices.append(("[Map] Open Overworld Map", ("map", None)))
+        room_choices.append(("[[Test] Quick Battle: 2x Fire Slimes (Test Weakness & Party Attack)", ("test_combat_2", None)))
+        room_choices.append(("[[Test] Run Sample University Exam Now", ("test_exam", None)))
+        room_choices.append(("[[Map] Open Overworld Map", ("map", None)))
 
     scene expression bg_tag
 

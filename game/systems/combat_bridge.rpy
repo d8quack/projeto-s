@@ -1,16 +1,35 @@
 init python:
     import time
-    from systems.items import get_equipment_db
     from systems.combat import (
         CombatSession,
         EnemyCharacter,
         SKILLS,
         DEFENSE_WINDOWS_MS,
     )
+    from systems.items import get_equipment_db
+
+    def _eval_defense_input(start_ts, impact_delay, mode):
+        """Evaluates Parry (180ms) or Dodge (350ms) at the exact moment the key is pressed."""
+        elapsed = time.time() - start_ts
+        window_sec = DEFENSE_WINDOWS_MS[mode] / 1000.0
+        result = mode if abs(elapsed - impact_delay) <= window_sec else "none"
+        renpy.end_interaction(result)
+
+    def _eval_qte_input(start_ts, target_time):
+        """Evaluates Offensive QTE timing at the exact moment Space is pressed."""
+        diff = abs((time.time() - start_ts) - target_time)
+        if diff <= 0.12:
+            result = "perfect"
+        elif diff <= 0.25:
+            result = "good"
+        else:
+            result = "miss"
+        renpy.end_interaction(result)
+
 
 # ==========================================
 # REAL-TIME ACTIVE DEFENSE SCREEN
-# (Block: Hold/Press B | Dodge: 350ms | Parry: 180ms)
+# (Block: Press B | Dodge: 350ms | Parry: 180ms)
 # ==========================================
 
 screen active_defense_prompt(attacker_name, skill_name, impact_delay=1.2):
@@ -26,22 +45,13 @@ screen active_defense_prompt(attacker_name, skill_name, impact_delay=1.2):
         vbox:
             spacing 10
             text "[attacker_name] uses [skill_name]!" xalign 0.5
-            text "[[Space] Parry (180ms) | [D] Dodge (350ms) | [B] Block (-50%)" xalign 0.5 size 20
+            text "[[Space] Parry (180ms) | [[D] Dodge (350ms) | [[B] Block (-50%)" xalign 0.5 size 20
 
             # Visual countdown bar converging toward impact
             bar value AnimatedValue(value=1.0, range=1.0, delay=impact_delay, old_value=0.0) xsize 450
 
-    # Parry check (180ms window around impact_delay)
-    key "K_SPACE" action Function(
-        renpy.end_interaction,
-        "parry" if abs((time.time() - start_ts) - impact_delay) <= (DEFENSE_WINDOWS_MS["parry"] / 1000.0) else "none"
-    )
-    # Dodge check (350ms window around impact_delay)
-    key "d" action Function(
-        renpy.end_interaction,
-        "dodge" if abs((time.time() - start_ts) - impact_delay) <= (DEFENSE_WINDOWS_MS["dodge"] / 1000.0) else "none"
-    )
-    # Safe Block (reduces damage by 50% anytime before impact)
+    key "K_SPACE" action Function(_eval_defense_input, start_ts, impact_delay, "parry")
+    key "d" action Function(_eval_defense_input, start_ts, impact_delay, "dodge")
     key "b" action Return("block")
 
 
@@ -63,11 +73,7 @@ screen offensive_qte_prompt(skill_name, target_time=0.9):
             text "QTE: [skill_name] — Press [[Space] at the peak!" xalign 0.5
             bar value AnimatedValue(value=1.0, range=1.0, delay=target_time, old_value=0.0) xsize 450
 
-    key "K_SPACE" action Function(
-        renpy.end_interaction,
-        "perfect" if abs((time.time() - start_ts) - target_time) <= 0.12
-        else ("good" if abs((time.time() - start_ts) - target_time) <= 0.25 else "miss")
-    )
+    key "K_SPACE" action Function(_eval_qte_input, start_ts, target_time)
 
 
 # ==========================================
